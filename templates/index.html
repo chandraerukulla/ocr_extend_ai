@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Address Extractor</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f5f5f7;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      background: white;
+      border-radius: 16px;
+      padding: 40px;
+      width: 100%;
+      max-width: 620px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+    }
+    h1 { font-size: 22px; font-weight: 600; color: #1d1d1f; margin-bottom: 6px; }
+    p.subtitle { font-size: 14px; color: #6e6e73; margin-bottom: 32px; }
+
+    .drop-zone {
+      border: 2px dashed #d1d1d6;
+      border-radius: 12px;
+      padding: 48px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .drop-zone:hover, .drop-zone.over { border-color: #007aff; background: #f0f6ff; }
+    .drop-zone svg { width: 40px; height: 40px; color: #6e6e73; margin-bottom: 12px; }
+    .drop-zone p { font-size: 15px; color: #3a3a3c; margin-bottom: 4px; }
+    .drop-zone span { font-size: 13px; color: #8e8e93; }
+    #fileInput { display: none; }
+    .file-name { margin-top: 12px; font-size: 13px; color: #007aff; font-weight: 500; }
+
+    button {
+      margin-top: 24px;
+      width: 100%;
+      padding: 14px;
+      background: #007aff;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button:hover:not(:disabled) { background: #0063d1; }
+    button:disabled { background: #b0c8f5; cursor: not-allowed; }
+
+    .loader {
+      display: none;
+      margin: 28px auto 0;
+      text-align: center;
+    }
+    .loader-ring {
+      width: 36px;
+      height: 36px;
+      border: 3px solid #e5e5ea;
+      border-top-color: #007aff;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 12px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loader-status { font-size: 14px; color: #3a3a3c; margin-bottom: 4px; }
+    .loader-timer  { font-size: 12px; color: #8e8e93; }
+
+    .results { display: none; margin-top: 32px; }
+    .results h2 { font-size: 16px; font-weight: 600; color: #1d1d1f; margin-bottom: 4px; }
+    .results .run-id { font-size: 12px; color: #8e8e93; margin-bottom: 16px; }
+
+    .field {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 12px 0;
+      border-bottom: 1px solid #f2f2f7;
+      gap: 16px;
+    }
+    .field:last-child { border-bottom: none; }
+    .field-label {
+      font-size: 13px;
+      color: #8e8e93;
+      flex-shrink: 0;
+      width: 45%;
+      text-transform: capitalize;
+    }
+    .field-value { font-size: 14px; color: #1d1d1f; font-weight: 500; text-align: right; }
+    .field-value.empty { color: #c7c7cc; font-weight: 400; font-style: italic; }
+    .confidence {
+      font-size: 11px;
+      margin-top: 2px;
+      text-align: right;
+    }
+    .conf-high { color: #34c759; }
+    .conf-med  { color: #ff9500; }
+    .conf-low  { color: #ff3b30; }
+
+    .raw-toggle { margin-top: 20px; font-size: 12px; color: #007aff; cursor: pointer; text-align: center; }
+    pre {
+      display: none;
+      margin-top: 12px;
+      background: #f5f5f7;
+      border-radius: 8px;
+      padding: 16px;
+      font-size: 12px;
+      overflow: auto;
+      max-height: 300px;
+      color: #3a3a3c;
+    }
+    .error-box {
+      display: none;
+      margin-top: 20px;
+      background: #fff2f2;
+      border: 1px solid #ffd0d0;
+      border-radius: 10px;
+      padding: 16px;
+      font-size: 13px;
+      color: #c0392b;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Proof of Address Extractor</h1>
+    <p class="subtitle">Upload a document and we'll extract the address details using AI.</p>
+
+    <div class="drop-zone" id="dropZone">
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+          d="M12 16v-8m0 0l-3 3m3-3l3 3M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1"/>
+      </svg>
+      <p>Drop your document here</p>
+      <span>or click to browse — PDF, JPG, PNG</span>
+      <div class="file-name" id="fileName"></div>
+    </div>
+    <input type="file" id="fileInput" accept=".pdf,.jpg,.jpeg,.png" />
+
+    <button id="submitBtn" disabled>Extract Address</button>
+    <div class="loader" id="loader">
+      <div class="loader-ring"></div>
+      <div class="loader-status" id="loaderStatus">Uploading document…</div>
+      <div class="loader-timer" id="loaderTimer">0s</div>
+    </div>
+    <div class="error-box" id="errorBox"></div>
+
+    <div class="results" id="results">
+      <h2>Extracted Fields</h2>
+      <div class="run-id" id="runId"></div>
+      <div id="fields"></div>
+      <div class="raw-toggle" id="rawToggle">Show raw response</div>
+      <pre id="rawJson"></pre>
+    </div>
+  </div>
+
+  <script>
+    const dropZone   = document.getElementById("dropZone");
+    const fileInput  = document.getElementById("fileInput");
+    const fileName   = document.getElementById("fileName");
+    const submitBtn    = document.getElementById("submitBtn");
+    const loader       = document.getElementById("loader");
+    const loaderStatus = document.getElementById("loaderStatus");
+    const loaderTimer  = document.getElementById("loaderTimer");
+    const results      = document.getElementById("results");
+    const fieldsEl   = document.getElementById("fields");
+    const rawJson    = document.getElementById("rawJson");
+    const rawToggle  = document.getElementById("rawToggle");
+    const errorBox   = document.getElementById("errorBox");
+    const runIdEl    = document.getElementById("runId");
+
+    let selectedFile = null;
+
+    dropZone.addEventListener("click", () => fileInput.click());
+    dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("over"); });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("over"));
+    dropZone.addEventListener("drop", e => {
+      e.preventDefault(); dropZone.classList.remove("over");
+      if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener("change", () => { if (fileInput.files[0]) setFile(fileInput.files[0]); });
+
+    function setFile(file) {
+      selectedFile = file;
+      fileName.textContent = file.name;
+      submitBtn.disabled = false;
+    }
+
+    const STATUSES = [
+      [0,  "Uploading document…"],
+      [3,  "Analysing document with AI…"],
+      [7,  "Extracting address fields…"],
+      [12, "Almost there…"],
+    ];
+
+    let timerInterval = null;
+
+    function startLoader() {
+      loader.style.display = "block";
+      loaderStatus.textContent = STATUSES[0][1];
+      const start = Date.now();
+      timerInterval = setInterval(() => {
+        const elapsed = Math.floor((Date.now() - start) / 1000);
+        loaderTimer.textContent = `${elapsed}s`;
+        const phase = [...STATUSES].reverse().find(([t]) => elapsed >= t);
+        if (phase) loaderStatus.textContent = phase[1];
+      }, 500);
+    }
+
+    function stopLoader() {
+      clearInterval(timerInterval);
+      loader.style.display = "none";
+    }
+
+    submitBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+      submitBtn.disabled = true;
+      startLoader();
+      results.style.display = "none";
+      errorBox.style.display = "none";
+
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+
+      try {
+        const res  = await fetch("http://localhost:5001/extract", { method: "POST", body: formData });
+        const data = await res.json();
+        stopLoader();
+        submitBtn.disabled = false;
+
+        if (!res.ok || data.error) {
+          errorBox.textContent = data.error + (data.details ? `\n\n${data.details}` : "");
+          errorBox.style.display = "block";
+          return;
+        }
+        renderResults(data);
+      } catch (err) {
+        stopLoader();
+        submitBtn.disabled = false;
+        errorBox.textContent = "Network error: " + err.message;
+        errorBox.style.display = "block";
+      }
+    });
+
+    const FIELD_LABELS = {
+      account_holder_name:  "Account Holder Name",
+      address_line_1:       "Address Line 1",
+      address_line_2:       "Address Line 2",
+      city:                 "City",
+      County:               "County",
+      postal_code:          "Postal Code",
+      account_number:       "Account Number",
+      statement_date:       "Statement Date",
+      billing_period_start: "Billing Period Start",
+    };
+
+    function confidenceLabel(meta) {
+      const score = meta?.logprobsConfidence ?? meta?.ocrConfidence ?? meta?.reviewAgentScore;
+      if (score === null || score === undefined) return null;
+      const pct = Math.round(score * 100);
+      const cls = pct >= 85 ? "conf-high" : pct >= 60 ? "conf-med" : "conf-low";
+      return { pct, cls };
+    }
+
+    function renderResults(data) {
+      fieldsEl.innerHTML = "";
+      rawJson.textContent = JSON.stringify(data, null, 2);
+      results.style.display = "block";
+      runIdEl.textContent   = `Run ID: ${data.id || "—"}  ·  Status: ${data.status || "—"}`;
+
+      const values   = data?.output?.value    || {};
+      const metadata = data?.output?.metadata || {};
+      const keys     = Object.keys(FIELD_LABELS).filter(k => k in values);
+
+      if (keys.length === 0) {
+        fieldsEl.innerHTML = '<p style="color:#8e8e93;font-size:14px">No fields returned. See raw response below.</p>';
+        rawJson.style.display = "block";
+        rawToggle.style.display = "none";
+        return;
+      }
+
+      const countyFromPostcodes = data.county_source === "postcodes.io";
+
+      keys.forEach(key => {
+        const val  = values[key];
+        const conf = confidenceLabel(metadata[key]);
+        const isLookedUp = key === "County" && countyFromPostcodes && val;
+        const div  = document.createElement("div");
+        div.className = "field";
+        div.innerHTML = `
+          <span class="field-label">${FIELD_LABELS[key] || key}</span>
+          <div>
+            <div class="field-value ${val === null || val === "" ? "empty" : ""}">${val !== null && val !== "" ? val : "Not found"}</div>
+            ${isLookedUp ? `<div class="confidence conf-med">via postcodes.io</div>` : conf ? `<div class="confidence ${conf.cls}">${conf.pct}% confidence</div>` : ""}
+          </div>
+        `;
+        fieldsEl.appendChild(div);
+      });
+    }
+
+    rawToggle.addEventListener("click", () => {
+      const shown = rawJson.style.display === "block";
+      rawJson.style.display = shown ? "none" : "block";
+      rawToggle.textContent  = shown ? "Show raw response" : "Hide raw response";
+    });
+  </script>
+</body>
+</html>
