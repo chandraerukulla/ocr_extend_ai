@@ -261,7 +261,7 @@
       formData.append("doc_type", selectedType);
 
       try {
-        const res  = await fetch("http://localhost:5001/extract", { method: "POST", body: formData });
+        const res  = await fetch("/extract", { method: "POST", body: formData });
         const data = await res.json();
         stopLoader();
         submitBtn.disabled = false;
